@@ -20,7 +20,9 @@ class OrganizationListCreateView(APIView):
         orgs = Organization.objects.filter(
             memberships__user=request.user, memberships__is_active=True
         ).distinct()
-        return Response(OrganizationSerializer(orgs, many=True, context={"request": request}).data)
+        return Response(
+            OrganizationSerializer(orgs, many=True, context={"request": request}).data
+        )
 
     def post(self, request):
         serializer = OrganizationRegisterSerializer(
@@ -38,15 +40,18 @@ class DepartmentViewSet(viewsets.ModelViewSet):
     serializer_class = DepartmentSerializer
     permission_classes = [IsAuthenticated, IsOrganizationMember]
 
-    def _get_org(self):
-        org = get_object_or_404(Organization, slug=self.kwargs["org_slug"])
-        self.request.organization = org
-        return org
+    def initial(self, request, *args, **kwargs):
+        """
+        Resolve the organization from the URL slug BEFORE permissions are checked,
+        so IsOrganizationMember can evaluate membership correctly.
+        """
+        super().initial(request, *args, **kwargs)
+        org_slug = kwargs.get("org_slug")
+        if org_slug:
+            request.organization = get_object_or_404(Organization, slug=org_slug)
 
     def get_queryset(self):
-        org = self._get_org()
-        return Department.objects.filter(organization=org)
+        return Department.objects.filter(organization=self.request.organization)
 
     def perform_create(self, serializer):
-        org = self._get_org()
-        serializer.save(organization=org)
+        serializer.save(organization=self.request.organization)

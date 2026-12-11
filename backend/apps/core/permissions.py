@@ -11,6 +11,12 @@ def user_has_org_role(user, organization, *allowed_roles):
 
 
 class HasOrgRole(BasePermission):
+    """
+    Requires the request user to have one of `required_roles` within
+    `request.organization`. The view is responsible for setting
+    `request.organization` in `initial()` BEFORE this permission runs.
+    """
+
     required_roles = ()
 
     def has_permission(self, request, view):

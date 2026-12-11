@@ -21,3 +21,4 @@ Thumbs.db
 .coverage
 htmlcov/
 *.log
+cookies.txt
