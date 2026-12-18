@@ -7,6 +7,7 @@ from rest_framework.response import Response
 
 from apps.core.permissions import IsOrganizationMember
 from apps.organizations.models import Organization
+from apps.simulation import services as sim_services
 from .models import Campaign
 from .serializers import (
     CampaignApprovalSerializer, CampaignCancelSerializer, CampaignDecisionSerializer,
@@ -22,7 +23,7 @@ class CampaignViewSet(viewsets.ModelViewSet):
 
     def initial(self, request, *args, **kwargs):
         org_slug = kwargs.get("org_slug")
-        if org_slug:
+        if org_slug and getattr(request, "user", None) and request.user.is_authenticated:
             request.organization = get_object_or_404(Organization, slug=org_slug)
         super().initial(request, *args, **kwargs)
 
@@ -72,16 +73,31 @@ class CampaignViewSet(viewsets.ModelViewSet):
             return Response({"detail": str(exc.detail)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(CampaignSerializer(campaign, context={"request": request}).data)
 
+    @action(detail=True, methods=["post"], url_path="launch")
+    def launch(self, request, org_slug=None, pk=None):
+        campaign = self.get_object()
+        try:
+            sim_services.launch_campaign(
+                campaign=campaign, actor=request.user, request=request,
+            )
+        except ValidationError as exc:
+            return Response({"detail": str(exc.detail)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(CampaignSerializer(campaign, context={"request": request}).data)
+
     @action(detail=True, methods=["post"], url_path="cancel")
     def cancel(self, request, org_slug=None, pk=None):
         campaign = self.get_object()
         ser = CampaignCancelSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
+        reason = ser.validated_data.get("reason", "")
         try:
-            services.cancel(
-                campaign=campaign, actor=request.user,
-                reason=ser.validated_data.get("reason", ""),
-            )
+            # kill switch: if running or scheduled, invalidate tokens + cancel
+            if campaign.status in (Campaign.Status.RUNNING, Campaign.Status.SCHEDULED):
+                sim_services.cancel_running_campaign(
+                    campaign=campaign, actor=request.user, reason=reason,
+                )
+            else:
+                services.cancel(campaign=campaign, actor=request.user, reason=reason)
         except ValidationError as exc:
             return Response({"detail": str(exc.detail)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(CampaignSerializer(campaign, context={"request": request}).data)
@@ -104,3 +120,23 @@ class CampaignViewSet(viewsets.ModelViewSet):
         return Response(
             CampaignApprovalSerializer(campaign.approvals.all(), many=True).data
         )
+
+    @action(detail=True, methods=["get"], url_path="events")
+    def events(self, request, org_slug=None, pk=None):
+        """List interaction events for a campaign. Phase 3 minimal."""
+        from apps.simulation.models import InteractionEvent
+        campaign = self.get_object()
+        qs = InteractionEvent.objects.filter(token__campaign=campaign).select_related(
+            "token", "token__employee"
+        ).order_by("-created_at")[:500]
+        data = [
+            {
+                "id": e.id,
+                "type": e.type,
+                "employee_email": e.token.employee.email,
+                "created_at": e.created_at.isoformat(),
+                "metadata": e.metadata,
+            }
+            for e in qs
+        ]
+        return Response({"count": len(data), "events": data})

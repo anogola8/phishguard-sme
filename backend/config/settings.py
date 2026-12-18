@@ -199,3 +199,5 @@ DEFAULT_FROM_EMAIL = config(
     "DEFAULT_FROM_EMAIL",
     default="PhishGuard SME <no-reply@phishguard.local>",
 )
+
+SIMULATION_BASE_URL = config('SIMULATION_BASE_URL', default='http://127.0.0.1:8000')

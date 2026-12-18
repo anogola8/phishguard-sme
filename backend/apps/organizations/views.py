@@ -60,8 +60,7 @@ class DepartmentViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         dept = serializer.save(organization=self.request.organization)
         audit_log(
-            organization=self.request.organization,
-            actor=self.request.user,
+            organization=self.request.organization, actor=self.request.user,
             action=AuditLog.Action.DEPT_CREATED,
             object_type="department", object_id=dept.id,
             metadata={"name": dept.name},
@@ -70,20 +69,17 @@ class DepartmentViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         dept = serializer.save()
         audit_log(
-            organization=self.request.organization,
-            actor=self.request.user,
+            organization=self.request.organization, actor=self.request.user,
             action=AuditLog.Action.DEPT_UPDATED,
             object_type="department", object_id=dept.id,
             metadata={"name": dept.name},
         )
 
     def perform_destroy(self, instance):
-        dept_id = instance.id
-        name = instance.name
+        dept_id, name = instance.id, instance.name
         instance.delete()
         audit_log(
-            organization=self.request.organization,
-            actor=self.request.user,
+            organization=self.request.organization, actor=self.request.user,
             action=AuditLog.Action.DEPT_DELETED,
             object_type="department", object_id=dept_id,
             metadata={"name": name},
