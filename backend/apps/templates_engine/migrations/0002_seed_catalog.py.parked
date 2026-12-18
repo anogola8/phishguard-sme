@@ -1,0 +1,51 @@
+from django.db import migrations
+
+
+CATEGORIES = [
+    ("suspicious_attachment", "Suspicious attachment", "Recognize dangerous attachments", 2),
+    ("fake_invoice", "Fake invoice", "Detect invoice fraud", 3),
+    ("password_reset", "Password reset", "Recognize fake credential-reset emails", 2),
+    ("delivery_notification", "Delivery notification", "Detect fake courier and delivery messages", 2),
+    ("internal_impersonation", "Internal impersonation", "Spot fake internal communications", 3),
+    ("social_engineering", "Social engineering", "Identify manipulation tactics", 4),
+    ("suspicious_link", "Suspicious link", "Recognize deceptive links", 2),
+    ("business_email_compromise", "Business email compromise", "Prevent BEC fraud", 5),
+]
+
+VARIABLES = [
+    ("first_name", "Employee first name", "Employee's first name"),
+    ("organization_name", "Organization name", "Organization display name"),
+    ("department", "Department", "Employee's department"),
+    ("campaign_ref", "Campaign reference", "Short campaign code"),
+    ("tracking_token", "Tracking token", "Signed unique tracking token (Phase 3)"),
+    ("sender_name", "Sender name", "Configured sender display name"),
+]
+
+
+def seed(apps, schema_editor):
+    TemplateCategory = apps.get_model("templates_engine", "TemplateCategory")
+    TemplateVariable = apps.get_model("templates_engine", "TemplateVariable")
+    for slug, name, obj, diff in CATEGORIES:
+        TemplateCategory.objects.update_or_create(
+            slug=slug, defaults={"name": name, "learning_objective": obj, "difficulty": diff}
+        )
+    for key, label, desc in VARIABLES:
+        TemplateVariable.objects.update_or_create(
+            key=key, defaults={"label": label, "description": desc}
+        )
+
+
+def unseed(apps, schema_editor):
+    apps.get_model("templates_engine", "TemplateVariable").objects.filter(
+        key__in=[v[0] for v in VARIABLES]
+    ).delete()
+    apps.get_model("templates_engine", "TemplateCategory").objects.filter(
+        slug__in=[c[0] for c in CATEGORIES]
+    ).delete()
+
+
+class Migration(migrations.Migration):
+    dependencies = [
+        ("templates_engine", "0001_initial"),
+    ]
+    operations = [migrations.RunPython(seed, unseed)]
